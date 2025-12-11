@@ -1,165 +1,81 @@
-"use client";
+import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
+import { getUserBusinessProjects } from '@/app/actions/business-projects'
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
-import ProfileDashboard from '@/components/ProfileDashboard';
-import { ADMIN_EMAIL } from '@/lib/constants';
-import { Loader2 } from 'lucide-react';
-
-export default function DashboardPage() {
-  const router = useRouter();
-  const [user, setUser] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
-
-  useEffect(() => {
-    const init = async () => {
-      if (!supabase) {
-        setIsLoading(false);
-        return;
-      }
-
-      // ユーザーセッションの確認
-      const { data: { session } } = await supabase.auth.getSession();
-      setUser(session?.user || null);
-      setIsAdmin(session?.user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase());
-
-      // 認証状態の変更を監視
-      supabase.auth.onAuthStateChange((_event, session) => {
-        setUser(session?.user || null);
-        setIsAdmin(session?.user?.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase());
-      });
-
-      setIsLoading(false);
-    };
-
-    init();
-  }, []);
-
-  const handleEdit = (profile: { slug: string }) => {
-    router.push(`/dashboard/editor/${profile.slug}`);
-  };
-
-  const handleDelete = async (id: string, refetch?: () => Promise<void>) => {
-    if (!confirm('本当に削除しますか？')) return;
-    if (!supabase) return;
-    
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      
-      // 未ログインユーザーの場合は匿名IDを使用
-      const anonymousId = localStorage.getItem('anonymous_user_id');
-      
-      const headers: HeadersInit = {
-        'Content-Type': 'application/json'
-      };
-      
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const res = await fetch('/api/delete-profile', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ id, anonymousId }),
-      });
-      
-      let result: any = {};
-      try {
-        const text = await res.text();
-        if (text) {
-          result = JSON.parse(text);
-        }
-      } catch (parseError) {
-        console.error('JSON解析エラー:', parseError);
-      }
-      
-      if (!res.ok) {
-        throw new Error(result?.error || '削除に失敗しました');
-      }
-
-      alert('削除しました');
-      // 可能なら一覧を再取得（フォールバックとしてリロード）
-      if (refetch && typeof refetch === 'function') {
-        await refetch();
-      } else {
-        window.location.reload();
-      }
-    } catch (e: any) {
-      alert('削除エラー: ' + e.message);
-    }
-  };
-
-  const handleCreate = (profile?: { slug: string }) => {
-    if (profile?.slug) {
-      router.push(`/dashboard/editor/${profile.slug}`);
-    } else {
-      router.push('/dashboard/editor/new');
-    }
-  };
-
-  const handleLogout = async () => {
-    if (!supabase) return;
-    
-    try {
-      const { error } = await supabase.auth.signOut();
-      if (error) {
-        console.error('ログアウトエラー:', error);
-        throw error;
-      }
-      setUser(null);
-      alert('ログアウトしました');
-      router.push('/');
-    } catch (e: any) {
-      console.error('ログアウトに失敗:', e);
-      alert('ログアウトに失敗しました: ' + e.message);
-    }
-  };
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 text-indigo-600">
-        <Loader2 className="animate-spin mb-4" size={48} />
-        <p className="font-bold">読み込み中...</p>
-      </div>
-    );
-  }
+export default async function DashboardPage() {
+  // 認証チェック
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
 
   if (!user) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50">
-        <div className="bg-white p-8 rounded-2xl shadow-lg max-w-md w-full mx-4 text-center">
-          <h2 className="text-2xl font-bold mb-4 text-gray-900">ログインが必要です</h2>
-          <p className="text-gray-600 mb-6">ダッシュボードを利用するにはログインしてください。</p>
-          <button
-            onClick={() => router.push('/')}
-            className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-bold hover:bg-indigo-700 transition-all"
-          >
-            トップページに戻る
-          </button>
-        </div>
-      </div>
-    );
+    redirect('/login')
   }
 
-  return (
-    <ProfileDashboard
-      user={user}
-      isAdmin={isAdmin}
-      setPage={(p: string) => {
-        if (p === 'dashboard') {
-          router.push('/dashboard');
-        } else {
-          router.push(`/${p}`);
-        }
-      }}
-      onLogout={handleLogout}
-      onEdit={handleEdit}
-      onDelete={handleDelete}
-      onCreate={handleCreate}
-    />
-  );
-}
+  // データを取得
+  const projects = await getUserBusinessProjects()
 
+  return (
+    <div className="min-h-screen bg-slate-50 p-8">
+      <div className="max-w-5xl mx-auto">
+        {/* ヘッダーエリア */}
+        <div className="flex justify-between items-center mb-8">
+          <div>
+            <h1 className="text-3xl font-bold text-slate-800">マイプロジェクト</h1>
+            <p className="text-slate-500 mt-1">作成したLPとチラシを管理します</p>
+          </div>
+          <Link
+            href="/dashboard/editor/new"
+            className="bg-indigo-600 text-white font-bold py-3 px-6 rounded-lg shadow hover:bg-indigo-700 transition flex items-center gap-2"
+          >
+            <span>+</span> 新規作成
+          </Link>
+        </div>
+
+        {/* プロジェクト一覧エリア */}
+        {projects.length === 0 ? (
+          <div className="bg-white rounded-2xl shadow-sm p-12 text-center border border-slate-200">
+            <div className="text-6xl mb-4">📂</div>
+            <h3 className="text-xl font-bold text-slate-700 mb-2">まだプロジェクトがありません</h3>
+            <p className="text-slate-500 mb-8">「新規作成」ボタンから、最初のビジネスLPを作ってみましょう。</p>
+            <Link
+              href="/dashboard/editor/new"
+              className="inline-block bg-indigo-50 text-indigo-700 font-bold py-3 px-8 rounded-lg border border-indigo-200 hover:bg-indigo-100 transition"
+            >
+              作成をはじめる
+            </Link>
+          </div>
+        ) : (
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {projects.map((project) => (
+              <Link
+                key={project.id}
+                href={`/dashboard/editor/${project.id}`}
+                className="block bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden hover:shadow-md hover:border-indigo-300 transition group"
+              >
+                <div className="h-40 bg-slate-100 flex items-center justify-center border-b border-slate-100 group-hover:bg-indigo-50 transition">
+                  <span className="text-4xl">📄</span>
+                </div>
+                <div className="p-5">
+                  <h3 className="font-bold text-lg text-slate-800 mb-1 group-hover:text-indigo-600 transition">
+                    {project.title || '無題のプロジェクト'}
+                  </h3>
+                  <div className="flex justify-between items-center mt-4 text-xs text-slate-400">
+                    <span>
+                      {project.status === 'published' ? (
+                        <span className="text-green-600 font-bold bg-green-50 px-2 py-1 rounded">公開中</span>
+                      ) : (
+                        <span className="bg-slate-100 px-2 py-1 rounded">下書き</span>
+                      )}
+                    </span>
+                    <span>編集: {new Date(project.updated_at).toLocaleDateString()}</span>
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,79 @@
+import { GoogleGenerativeAI } from '@google/generative-ai';
+import { NextResponse } from 'next/server';
+
+export async function POST(req: Request) {
+  try {
+    // 1. リクエストからデータ（現在のLPの内容）を受け取る
+    const { lpData } = await req.json();
+
+    // 2. Gemini APIの準備
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: 'APIキーが設定されていません' },
+        { status: 500 }
+      );
+    }
+
+    const genAI = new GoogleGenerativeAI(apiKey);
+    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+
+    // 3. プロンプト（AIへの命令）を作成
+    const prompt = `
+      あなたはプロのマーケター兼コピーライターです。
+      以下の「Web LP（ランディングページ）」の原稿データを読み取り、
+      A4サイズの「チラシ」に掲載するための最適な構成案を作成してください。
+
+      【制約】
+      - JSON形式のみで出力すること。
+      - チラシなので、文字数はLPよりも大幅に削り、要点を絞ること。
+      - キャッチコピーは、一目で興味を惹く短いものに変換すること。
+      - 課題（problem）は最大3つ、解決策（solution）も最大3つに絞ること。
+
+      【入力データ】
+      プロジェクト名: ${lpData.title}
+      キャッチコピー: ${lpData.hero_section.catch_copy_main}
+      サブキャッチ: ${lpData.hero_section.catch_copy_sub}
+      CTA: ${lpData.hero_section.cta_text}
+      
+      【出力してほしいJSONフォーマット】
+      {
+        "hero_section": {
+          "catch_copy_main": "チラシ用の短いメインキャッチ",
+          "catch_copy_sub": "チラシ用のサブキャッチ",
+          "cta_text": "検索ワードやQRへの誘導文言"
+        },
+        "problem_section": [
+          { "title": "短い悩み1", "description": "1行の説明" },
+          { "title": "短い悩み2", "description": "1行の説明" },
+          { "title": "短い悩み3", "description": "1行の説明" }
+        ],
+        "solution_section": {
+          "main_message": "解決策のメインメッセージ",
+          "features": [
+            { "title": "特徴1", "detail": "短い説明" },
+            { "title": "特徴2", "detail": "短い説明" }
+          ]
+        }
+      }
+    `;
+
+    // 4. AIに生成させる
+    const result = await model.generateContent(prompt);
+    const response = await result.response;
+    const text = response.text();
+
+    // 5. JSON部分だけを取り出す（ ```json ... ``` を除去）
+    const jsonString = text.replace(/```json\n|\n```/g, '').replace(/```/g, '').trim();
+    const flyerData = JSON.parse(jsonString);
+
+    return NextResponse.json({ success: true, flyerData });
+
+  } catch (error: any) {
+    console.error('AI Generation Error:', error);
+    return NextResponse.json(
+      { error: 'AI生成中にエラーが発生しました: ' + error.message },
+      { status: 500 }
+    );
+  }
+}

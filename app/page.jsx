@@ -13,7 +13,6 @@ import Dashboard from '../components/Dashboard';
 import ProfileDashboard from '../components/ProfileDashboard';
 import QuizPlayer from '../components/QuizPlayer';
 import Editor from '../components/Editor';
-import ProfileEditor from '../components/ProfileEditor';
 import LandingPage from '../components/LandingPage';
 import AnnouncementsPage from '../components/AnnouncementsPage';
 import { 
